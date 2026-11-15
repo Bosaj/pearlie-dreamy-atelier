@@ -368,3 +368,20 @@ img {
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #soft-planner-sheet,
+  #soft-planner-sheet * {
+    visibility: visible;
+  }
+  #soft-planner-sheet {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    box-shadow: none !important;
+  }
+}

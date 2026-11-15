@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Cloud, Heart, Sparkles, RefreshCw, Play, ExternalLink, Wind } from 'lucide-react';
+import { Cloud, Heart, Sparkles, RefreshCw, Play, ExternalLink, Wind, FileText } from 'lucide-react';
 import { BRAND_LINKS, CALM_CORNER_POSTS, Language, SOUL_AFFIRMATIONS } from '../data/atelierData';
+import { SoftPlannerModal } from './SoftPlannerModal';
 
 interface CalmCornerPortalProps {
   lang: Language;
@@ -11,6 +12,7 @@ export const CalmCornerPortal: React.FC<CalmCornerPortalProps> = ({ lang, lightM
   const [affirmationIdx, setAffirmationIdx] = useState(0);
   const [breathingActive, setBreathingActive] = useState(false);
   const [breathPhase, setBreathPhase] = useState<'Inhale (4s)' | 'Hold (4s)' | 'Exhale (6s)'>('Inhale (4s)');
+  const [plannerOpen, setPlannerOpen] = useState(false);
 
   useEffect(() => {
     if (!breathingActive) return;
@@ -279,8 +281,23 @@ export const CalmCornerPortal: React.FC<CalmCornerPortalProps> = ({ lang, lightM
               ))}
             </div>
 
-            <div className="text-xs opacity-70 pt-3 border-t border-white/10 flex items-center justify-between">
-              <span>Notice the mini Pearlie tote & bow on her study desk!</span>
+            <div className="text-xs opacity-70 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setPlannerOpen(true)}
+                className="press-feedback inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F9D5E5] text-[#120D1B] font-semibold text-xs shadow-sm"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'ar'
+                    ? 'تحميل مخطط الدراسة والهدوء PDF 🤍'
+                    : lang === 'fr'
+                    ? 'Générer Mon Semainier PDF 🤍'
+                    : lang === 'es'
+                    ? 'Crear Planificador PDF 🤍'
+                    : 'Customize Soft Life Planner PDF 🤍'}
+                </span>
+              </button>
               <Heart className="w-3.5 h-3.5 text-[#F9D5E5]" />
             </div>
           </div>
@@ -342,6 +359,13 @@ export const CalmCornerPortal: React.FC<CalmCornerPortalProps> = ({ lang, lightM
           </a>
         ))}
       </div>
+
+      <SoftPlannerModal
+        isOpen={plannerOpen}
+        onClose={() => setPlannerOpen(false)}
+        lang={lang}
+        lightMode={lightMode}
+      />
     </section>
   );
 };

@@ -54,3 +54,81 @@ test('Multilingual keys (en, fr, es, ar) are present across product titles', () 
   assert.ok(dataContent.includes('https://www.instagram.com/__little.calmcorner/'));
   assert.ok(dataContent.includes('https://www.instagram.com/ihsane__ft/'));
 });
+
+test('Morocco delivery estimator computes city rates, transit days, free threshold, and carrier tracking', async () => {
+  const { estimateMoroccoDelivery, lookupCarrierTracking } = await import('../src/lib/moroccoShipping.ts');
+
+  const oujda = estimateMoroccoDelivery('Oujda', 200);
+  assert.equal(oujda.rateMAD, 20);
+  assert.equal(oujda.etaMinDays, 1);
+
+  const casa = estimateMoroccoDelivery('Casablanca', 350);
+  assert.equal(casa.rateMAD, 35);
+  assert.equal(casa.etaMaxDays, 3);
+
+  const agadirFree = estimateMoroccoDelivery('Agadir', 520);
+  assert.equal(agadirFree.rateMAD, 0);
+
+  const amanaOk = lookupCarrierTracking('amana', 'am123456789ma');
+  assert.equal(amanaOk.valid, true);
+  assert.equal(amanaOk.normalizedCode, 'AM123456789MA');
+  assert.ok(amanaOk.trackingUrl.includes('amana.ma'));
+
+  const amanaBad = lookupCarrierTracking('amana', '123');
+  assert.equal(amanaBad.valid, false);
+});
+
+test('Soft Life & Study Planner PDF generator outputs a valid single-page PDF 1.4 buffer', async () => {
+  const { buildSoftPlannerPdfBytes, DEFAULT_PLANNER_DAYS } = await import('../src/lib/plannerPdf.ts');
+
+  const bytes = buildSoftPlannerPdfBytes({
+    weekLabel: 'Finals Calm Week',
+    themeName: 'Elarielle Lavender',
+    priorities: ['Finish linear algebra', 'Drink 2L water', 'Stretch before bed'],
+    affirmation: 'You are doing better than you think.',
+    days: DEFAULT_PLANNER_DAYS,
+  });
+
+  const text = new TextDecoder().decode(bytes);
+  assert.ok(text.startsWith('%PDF-1.4\n'), 'Should start with PDF 1.4 magic header');
+  assert.ok(text.includes('Soft Life & Study Planner'), 'Should contain title');
+  assert.ok(text.includes('Finals Calm Week'), 'Should include custom week label');
+  assert.ok(text.trimEnd().endsWith('%%EOF'), 'Should end cleanly with %%EOF');
+});
+
+test('Studio Admin catalog helpers verify SHA-256 passkey, override MAD prices, and create draft items', async () => {
+  const {
+    verifyStudioPasskey,
+    createProductFromDraft,
+    mergeCatalogWithOverrides,
+    exportProductAsTypeScript,
+  } = await import('../src/lib/studioCatalog.ts');
+
+  assert.equal(await verifyStudioPasskey('pearlie-atelier-ihsane'), true);
+  assert.equal(await verifyStudioPasskey('wrong-passkey'), false);
+
+  const draft = createProductFromDraft({
+    code: 'PRL-099',
+    titleEn: 'Rose Quartz Bow Mini',
+    titleFr: 'Mini Noeud Quartz Rose',
+    titleAr: 'ميني فيونكة كوارتز',
+    subtitleEn: 'Limited Drop',
+    category: 'keychains',
+    collectionTag: 'Rose Capsule',
+    priceMAD: 165,
+    beadCount: 220,
+    craftHours: 4,
+    dimensions: '9 × 7 cm',
+    imageDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+    descriptionEn: 'Soft rose pearl keychain.',
+  });
+
+  const { PEARLIE_PRODUCTS } = await import('../src/data/atelierData.ts');
+  const merged = mergeCatalogWithOverrides(PEARLIE_PRODUCTS, {
+    priceOverridesMAD: { [draft.id]: 190 },
+    customProducts: [draft],
+  });
+  assert.ok(merged.length >= 17);
+  assert.equal(merged[0].code, 'PRL-099');
+  assert.ok(exportProductAsTypeScript(draft).includes('PRL-099'));
+});

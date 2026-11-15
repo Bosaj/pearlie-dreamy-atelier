@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Sparkles, Check, Send, ShoppingBag, Gift, MapPin, Type, Palette, ShieldCheck } from 'lucide-react';
+import { Sparkles, Check, Send, ShoppingBag, Gift, MapPin, Type, Palette, ShieldCheck, Truck } from 'lucide-react';
 import { BRAND_LINKS, Language, MOROCCAN_CITIES } from '../data/atelierData';
+import { estimateMoroccoDelivery } from '../lib/moroccoShipping';
 
 interface BespokeStudioProps {
   lang: Language;
@@ -154,17 +155,19 @@ export const BespokeStudio: React.FC<BespokeStudioProps> = ({ lang, lightMode, o
   const activeSilhouette = SILHOUETTES.find((s) => s.id === silhouette) || SILHOUETTES[0];
   const activePalette = PALETTE_SWATCHES.find((p) => p.id === paletteId) || PALETTE_SWATCHES[0];
   const activeHardware = HARDWARE_OPTIONS.find((h) => h.id === hardwareId) || HARDWARE_OPTIONS[0];
+  const deliveryEstimate = estimateMoroccoDelivery(city, activeSilhouette.basePriceMAD);
 
   const buildOrderMessage = () => {
+    const grandTotal = activeSilhouette.basePriceMAD + deliveryEstimate.rateMAD;
     return [
       `✨ *PEARLIE BESPOKE ATELIER ORDER* 🔮`,
       `• *Creation*: ${activeSilhouette.name.en}`,
       `• *Colorway*: ${activePalette.name}`,
       `• *Hardware*: ${activeHardware.label.en}`,
       `• *Custom Monogram / Initial*: Letter "${initialLetter}"`,
-      `• *Delivery City (Morocco)*: ${city} 🚚🇲🇦`,
+      `• *Delivery City (Morocco)*: ${city} 🚚🇲🇦 (${deliveryEstimate.rateMAD === 0 ? 'Free Express' : `${deliveryEstimate.rateMAD} MAD`}, ${deliveryEstimate.etaMinDays}–${deliveryEstimate.etaMaxDays}d)`,
       `• *Gift Ribbon Note*: "${giftNote || 'Standard Pearlie Lavender Gift Box'}"`,
-      `• *Estimated Price*: ${activeSilhouette.basePriceMAD} MAD`,
+      `• *Estimated Piece*: ${activeSilhouette.basePriceMAD} MAD · *Total*: ${grandTotal} MAD`,
       ``,
       `Salam Pearlie! I designed this custom piece on your website and would love to order it 🤍`,
     ].join('\n');
@@ -548,6 +551,15 @@ export const BespokeStudio: React.FC<BespokeStudioProps> = ({ lang, lightMode, o
                 <span className="opacity-65">Artisan Craft Time</span>
                 <span className="font-mono-tech">
                   ~{activeSilhouette.craftHours} hrs ({activeSilhouette.beadCount} beads)
+                </span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-white/10">
+                <span className="opacity-65 flex items-center gap-1.5">
+                  <Truck className="w-3.5 h-3.5 text-[#C9F0E4]" />
+                  Morocco Shipping ({city})
+                </span>
+                <span className="font-mono-tech text-[#C9F0E4]">
+                  {deliveryEstimate.rateMAD === 0 ? 'FREE' : `${deliveryEstimate.rateMAD} MAD`} · {deliveryEstimate.etaMinDays}–{deliveryEstimate.etaMaxDays}d
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-white/10">

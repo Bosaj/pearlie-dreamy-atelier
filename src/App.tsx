@@ -53,6 +53,19 @@ import { BespokeStudio } from './components/BespokeStudio';
 import { CalmCornerPortal } from './components/CalmCornerPortal';
 import { FounderSurpriseModal } from './components/FounderSurpriseModal';
 import { MaghribiPoetryDiwan } from './components/MaghribiPoetryDiwan';
+import { StudioAdminModal } from './components/StudioAdminModal';
+import {
+  estimateMoroccoDelivery,
+  lookupCarrierTracking,
+  type CarrierId,
+  type TrackingLookupResult,
+} from './lib/moroccoShipping';
+import {
+  loadCatalogOverrides,
+  mergeCatalogWithOverrides,
+  saveCatalogOverrides,
+  type CatalogOverrides,
+} from './lib/studioCatalog';
 
 interface BagItem {
   id: string;
@@ -79,6 +92,10 @@ export function App() {
   const [surpriseModalOpen, setSurpriseModalOpen] = useState<boolean>(false);
   const [manifestoOpen, setManifestoOpen] = useState<boolean>(false);
   const [bagOpen, setBagOpen] = useState<boolean>(false);
+  const [adminOpen, setAdminOpen] = useState<boolean>(false);
+  const [catalogOverrides, setCatalogOverrides] = useState<CatalogOverrides>(() =>
+    loadCatalogOverrides()
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   // Shopping Bag State
@@ -95,12 +112,38 @@ export function App() {
   const [checkoutCity, setCheckoutCity] = useState<string>('Berkane');
   const [checkoutNote, setCheckoutNote] = useState<string>('');
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const [trackingCarrier, setTrackingCarrier] = useState<CarrierId>('amana');
+  const [trackingCode, setTrackingCode] = useState<string>('');
+  const [trackingResult, setTrackingResult] = useState<TrackingLookupResult | null>(null);
+
+  useEffect(() => {
+    const checkAdminRoute = () => {
+      const path = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (path.endsWith('/studio-admin') || params.has('admin') || window.location.hash === '#studio-admin') {
+        setAdminOpen(true);
+      }
+    };
+    checkAdminRoute();
+    window.addEventListener('hashchange', checkAdminRoute);
+    return () => window.removeEventListener('hashchange', checkAdminRoute);
+  }, []);
+
+  const handleUpdateOverrides = (next: CatalogOverrides) => {
+    setCatalogOverrides(next);
+    saveCatalogOverrides(next);
+  };
+
+  const effectiveCatalog = useMemo(
+    () => mergeCatalogWithOverrides(PEARLIE_PRODUCTS, catalogOverrides),
+    [catalogOverrides]
+  );
 
   const heroProducts = useMemo(
-    () => PEARLIE_PRODUCTS.filter((p) => p.featured).slice(0, 6),
-    []
+    () => effectiveCatalog.filter((p) => p.featured).slice(0, 6),
+    [effectiveCatalog]
   );
-  const currentHeroProduct = heroProducts[heroShowcaseIndex % heroProducts.length] || PEARLIE_PRODUCTS[0];
+  const currentHeroProduct = heroProducts[heroShowcaseIndex % heroProducts.length] || effectiveCatalog[0];
 
   // Auto-cycle the Hero 3D couture product showcase every 5.5s unless a modal is open
   useEffect(() => {
@@ -140,7 +183,7 @@ export function App() {
   }, [activeCategory, lookbookFilter, searchQuery, lang]);
 
   const filteredProducts = useMemo(() => {
-    return PEARLIE_PRODUCTS.filter((item) => {
+    return effectiveCatalog.filter((item) => {
       const matchesCat = activeCategory === 'all' || item.category === activeCategory;
       const q = searchQuery.trim().toLowerCase();
       const matchesQuery =
@@ -152,7 +195,7 @@ export function App() {
         item.originalCaption.toLowerCase().includes(q);
       return matchesCat && matchesQuery;
     });
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, searchQuery, effectiveCatalog]);
 
   const filteredLookbook = useMemo(() => {
     return ALL_PEARLIE_POSTS.filter((post) => {
@@ -164,6 +207,8 @@ export function App() {
 
   const totalBagCount = bagItems.reduce((acc, item) => acc + item.qty, 0);
   const totalBagMAD = bagItems.reduce((acc, item) => acc + item.priceMAD * item.qty, 0);
+  const bagShipping = estimateMoroccoDelivery(checkoutCity, totalBagMAD);
+  const grandTotalMAD = totalBagMAD + (bagItems.length > 0 ? bagShipping.rateMAD : 0);
 
   const handleAddToBag = (item: {
     id: string;
@@ -200,8 +245,9 @@ export function App() {
           `${idx + 1}. *${item.title}* (x${item.qty}) — ${item.priceMAD * item.qty} MAD\n   _${item.details}_`
       ),
       ``,
-      `• *Total Estimated*: ${totalBagMAD} MAD`,
-      `• *Delivery City*: ${checkoutCity}, Morocco 🚚🇲🇦`,
+      `• *Subtotal*: ${totalBagMAD} MAD`,
+      `• *Delivery City*: ${checkoutCity}, Morocco 🚚🇲🇦 (${bagShipping.rateMAD === 0 ? 'Free Express' : `${bagShipping.rateMAD} MAD`}, ${bagShipping.etaMinDays}–${bagShipping.etaMaxDays}d)`,
+      `• *Total Estimated*: ${grandTotalMAD} MAD`,
       checkoutNote ? `• *Gift / Order Note*: "${checkoutNote}"` : '',
       ``,
       `Salam Pearlie! I would love to confirm this order 🤍`,
@@ -1468,6 +1514,14 @@ export function App() {
               <MessageCircle className="w-3.5 h-3.5" />
               <span>WhatsApp Concierge</span>
             </a>
+            <button
+              type="button"
+              onClick={() => setAdminOpen(true)}
+              className="hover:text-[#D8B4E2] inline-flex items-center gap-1 opacity-75 hover:opacity-100"
+            >
+              <Crown className="w-3 h-3" />
+              <span>Studio Admin</span>
+            </button>
           </div>
         </div>
       </footer>
@@ -1778,10 +1832,80 @@ export function App() {
                   </div>
                 </div>
 
+                <div className="rounded-xl bg-white/[0.04] px-3 py-2 text-[11px] space-y-1 ring-1 ring-white/10">
+                  <div className="flex items-center justify-between">
+                    <span className="opacity-70 flex items-center gap-1">
+                      <Truck className="w-3 h-3 text-[#C9F0E4]" />
+                      {checkoutCity} ({bagShipping.etaMinDays}–{bagShipping.etaMaxDays}d)
+                    </span>
+                    <span className="font-mono-tech text-[#C9F0E4]">
+                      {bagShipping.rateMAD === 0 ? 'FREE EXPRESS' : `${bagShipping.rateMAD} MAD`}
+                    </span>
+                  </div>
+                  {bagShipping.rateMAD > 0 && (
+                    <div className="text-[10px] opacity-60">
+                      Add {bagShipping.freeThresholdMAD - totalBagMAD} MAD more for free Morocco express delivery
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact Amana / Chronopost Parcel Lookup */}
+                <details className="rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/10 text-[11px]">
+                  <summary className="cursor-pointer select-none font-mono-tech text-[#D8B4E2]">
+                    Track Parcel (Amana / Chronopost Maroc)
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    <div className="flex gap-1.5">
+                      <select
+                        value={trackingCarrier}
+                        onChange={(e) => setTrackingCarrier(e.target.value as CarrierId)}
+                        aria-label="Tracking carrier"
+                        className="rounded-lg bg-[#191226] px-2 py-1.5 text-[11px] ring-1 ring-white/15 outline-none"
+                      >
+                        <option value="amana">Amana</option>
+                        <option value="chronopost">Chronopost</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={trackingCode}
+                        onChange={(e) => setTrackingCode(e.target.value)}
+                        placeholder="e.g. AM123456789MA"
+                        aria-label="Parcel tracking code"
+                        className="flex-1 min-w-0 rounded-lg bg-[#191226] px-2.5 py-1.5 text-[11px] ring-1 ring-white/15 outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setTrackingResult(lookupCarrierTracking(trackingCarrier, trackingCode))}
+                        className="rounded-lg bg-[#D8B4E2] text-[#09060E] px-2.5 py-1.5 font-semibold text-[11px]"
+                      >
+                        Check
+                      </button>
+                    </div>
+                    {trackingResult && (
+                      <div className="rounded-lg bg-black/30 p-2 space-y-1 text-[10px]">
+                        <p className={trackingResult.valid ? 'text-[#C9F0E4]' : 'text-amber-300'}>
+                          {trackingResult.note[lang]}
+                        </p>
+                        {trackingResult.valid && (
+                          <a
+                            href={trackingResult.trackingUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 underline text-[#F3E5AB]"
+                          >
+                            Open {trackingResult.carrierName} Live Tracking
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </details>
+
                 <div className="flex items-center justify-between text-sm py-1">
-                  <span className="opacity-75">Estimated Total</span>
+                  <span className="opacity-75">Total w/ Morocco Shipping</span>
                   <span className="font-mono-tech text-lg font-semibold text-[#F3E5AB]">
-                    {totalBagMAD} MAD
+                    {grandTotalMAD} MAD
                   </span>
                 </div>
 
@@ -1817,6 +1941,15 @@ export function App() {
         isOpen={surpriseModalOpen}
         onClose={() => setSurpriseModalOpen(false)}
         lang={lang}
+      />
+
+      <StudioAdminModal
+        isOpen={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        lang={lang}
+        catalog={effectiveCatalog}
+        overrides={catalogOverrides}
+        onUpdateOverrides={handleUpdateOverrides}
       />
     </div>
   );
